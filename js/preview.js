@@ -21,7 +21,7 @@ const GS1 = {
 // evenly) and never under 0.127 mm (5 mil, the finest common hand-held scanners read), text glyphs
 // ≥ 2 mm high (GS1 HRI guideline), bars ≥ 5 mm and ≥ 15% of the symbol length
 // (ISO/IEC 15417 recommendation for hand-held scanning)
-const minX = () => Math.max(2 * 25.4 / (+$('dpi').value || 300), .127);
+const minX = () => Math.max(2 * 25.4 / pngDpi(), .127);
 const MIN_TEXT = 2, MIN_PT = 8, MIN_BAR = 5;   // text: glyphs ≥ 2 mm high (GS1) and ≥ 8 pt
 
 function opts() {
@@ -158,7 +158,7 @@ const fontPx = x => {
 };
 // Glyph height and text width per px of font size, in the chosen font
 function textMetrics(text) {
-  glyphCtx.font = `100px ${$('font').value === 'OCR-B' ? '"OCR-B"' : $('font').value}`;
+  glyphCtx.font = `${fontWeight()} 100px ${$('font').value === 'OCR-B' ? '"OCR-B"' : $('font').value}`;
   const m = glyphCtx.measureText(text);
   return { height: (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 100, width: m.width / 100,
     ascent: m.actualBoundingBoxAscent / 100 };
@@ -218,29 +218,32 @@ function sizeFor(o, value, side, target) {
 // side margin or font size depends on the bar width x (px)
 function baseOpts(o, x) {
   return {
-    format: o.format, font: $('font').value, fontSize: fontPx(x), textMargin: textMarginPx(x),
+    format: o.format, font: $('font').value, fontOptions: fontWeight(), fontSize: fontPx(x), textMargin: textMarginPx(x),
     margin: 0, marginTop: mmPx('marginY'), marginBottom: mmPx('marginY'),
     marginLeft: sideMargin(o, x), marginRight: sideMargin(o, x)
   };
 }
 
-// JsBarcode options; k scales every size so PNG export lands on whole printer dots
-function barcodeOpts(o, k) {
-  // On screen (k = 1) keep exact mm sizes; for PNG round to whole printer dots
-  const r = v => k === 1 ? v : Math.round(v * k);
-  const bars = { x: mmPx('barWidth', 0.33), h: mmPx('height', 8) };
+// JsBarcode options: on screen (no dpi) exact mm sizes in CSS px; for a PNG at dpi, printer dots:
+// the bar width rounded to whole dots so every bar prints alike, everything else at its real size
+// (automatic sizes, which follow the bar width, follow the one that prints)
+function barcodeOpts(o, dpi) {
+  const s = dpi ? dpi / 96 : 1;   // printer dots per CSS px
+  const r = v => dpi ? Math.round(v * s) : v;
+  const x = dpi ? printDots(dpi) / s : mmPx('barWidth', 0.33), h = mmPx('height', 8);
   return {
     format: o.format,
-    width: r(bars.x),
-    height: r(bars.h),
+    width: r(x),
+    height: r(h),
     font: $('font').value,
-    fontSize: r(fontPx(bars.x)),
-    textMargin: r(textMarginPx(bars.x)),   // gap between the bars and the text
+    fontOptions: fontWeight(),
+    fontSize: r(fontPx(x)),
+    textMargin: r(textMarginPx(x)),   // gap between the bars and the text
     margin: 0, // JsBarcode falls back to `margin` when a side is 0, so 0 must mean 0
     marginTop: r(mmPx('marginY')),
     marginBottom: r(mmPx('marginY')),
-    marginLeft: r(sideMargin(o, bars.x)),
-    marginRight: r(sideMargin(o, bars.x)),
+    marginLeft: r(sideMargin(o, x)),
+    marginRight: r(sideMargin(o, x)),
     displayValue: true,
     lineColor: o.lineColor,
     background: o.background
@@ -267,7 +270,7 @@ function drawFine(svg, value, opts) {
 function render1D(out, value, o) {
   let ok = true;
   // Thumbnails (o.thumb) skip the printed text; it would be too small to read
-  drawFine(out, value, { ...barcodeOpts(o, 1), displayValue: !o.thumb, valid: v => { ok = v; } });
+  drawFine(out, value, { ...barcodeOpts(o), displayValue: !o.thumb, valid: v => { ok = v; } });
   if (!ok) throw new Error(`內容不符合 ${NAMES[o.format]} 格式`);
 }
 
@@ -421,11 +424,11 @@ function updateDownloadAll(list) {
   $('dlOneNum').textContent = cur + 1;
   $('dlOneDpi').textContent = pngSizeText(); // expected PNG size at the chosen DPI
   // 2+ items: "全部" on the button; count and ZIP in the tooltip (no extra line)
-  [['dlSvg', 'SVG'], ['dlPng', 'PNG']].forEach(([id, t]) => {
+  [['dlSvg', 'SVG'], ['dlPng', 'PNG'], ['dlPdf', 'PDF']].forEach(([id, t]) => {
     $(id).querySelector('.lbl').textContent = (multi ? '全部 ' : '') + t;
     $(id).title = multi ? `下載 ${list.length} 筆，ZIP 壓縮檔` : '';
   });
-  document.querySelectorAll('.dpi-label').forEach(l => l.textContent = $('dpi').value + ' DPI');
+  document.querySelectorAll('.dpi-label').forEach(l => l.textContent = chosenDpi() + ' DPI');
 }
 
 // Preview size: automatically as large as fits the preview area (display only;
@@ -454,13 +457,24 @@ function availSpace() {
 }
 
 // Expected PNG pixel size, same rules as toPngBlob (whole printer dots per bar)
-function pngSizeText(dpi = +$('dpi').value || 300) {
+function pngSizeText(dpi) {
+  dpi = pngDpi(dpi);
   const w = parseFloat(out.getAttribute('width')), h = parseFloat(out.getAttribute('height'));
   if (!valid || !w || !h) return '';
-  const mod = moduleSize();
-  const k = Math.max(1, Math.round(mod * dpi / 96)) / mod;
-  return `${Math.round(w * k)} × ${Math.round(h * k)}`;
+  // Laid out as the PNG is drawn (same options, no pixels), then fitted to the real size
+  const o = opts();
+  let drawn;
+  if (o.format === 'QR') {   // the whole code scales with the cell
+    const k = printDots(dpi) / moduleSize();
+    drawn = [Math.round(w * k), Math.round(h * k)];
+  } else {
+    sizeSvg = sizeSvg || newSvg();
+    JsBarcode(sizeSvg, lines()[cur], barcodeOpts(o, dpi));
+    drawn = ['width', 'height'].map(a => parseFloat(sizeSvg.getAttribute(a)));
+  }
+  return pngFit(drawn, [w, h], dpi, spareDots(o, dpi)).join(' × ');
 }
+let sizeSvg = null;
 
 // Size the last valid barcode was shown at, so an item with an error keeps the
 // same canvas size instead of shrinking to a small empty box
@@ -533,11 +547,11 @@ let busy = false; // a ZIP is being built
 function syncButtons() {
   const { count, anyBad, pending, error } = setState;
   const blocked = pending || anyBad || error; // the whole set can't be exported or printed
-  ['dlSvg', 'dlPng'].forEach(id => $(id).disabled = busy || !valid || (count > 1 && blocked));
-  ['dlOneSvg', 'dlOnePng', 'copyPng'].forEach(id => $(id).disabled = !valid);
+  ['dlSvg', 'dlPng', 'dlPdf'].forEach(id => $(id).disabled = busy || !valid || (count > 1 && blocked));
+  ['dlOneSvg', 'dlOnePng', 'dlOnePdf', 'copyPng'].forEach(id => $(id).disabled = !valid);
   $('print').disabled = !count || blocked;
   const n = picked.size, pickedBad = [...picked].some(i => lastBad.has(i));
-  ['selSvg', 'selPng'].forEach(id => $(id).disabled = busy || !n || pickedBad);
+  ['selSvg', 'selPng', 'selPdf'].forEach(id => $(id).disabled = busy || !n || pickedBad);
   $('selPrint').disabled = !n || pickedBad;
 }
 

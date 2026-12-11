@@ -7,18 +7,18 @@
 <title>BarKit · 條碼產生器</title>
 <!-- ?v= on our own files (not vendor/): bump it on each deploy so browsers fetch the new versions
      instead of a cached copy (GitHub Pages lets them keep files for 10 minutes) -->
-<link rel="icon" href="img/favicon.svg?v=20261120a" type="image/svg+xml">
-<link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=20261120a">
-<script src="js/theme.js?v=20261120a"></script>
+<link rel="icon" href="img/favicon.svg?v=20261211d" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=20261211d">
+<script src="js/theme.js?v=20261211d"></script>
 <link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
 <link rel="stylesheet" href="vendor/bootstrap-icons/bootstrap-icons.min.css">
 <script src="vendor/jsbarcode/JsBarcode.all.min.js"></script>
 <script src="vendor/qrcode-generator/qrcode.min.js"></script>
 <script src="vendor/jszip/jszip.min.js"></script>
-<script src="fonts/ocrb.js?v=20261120a"></script>
-<script src="fonts/opensans.js?v=20261120a"></script>
-<link rel="stylesheet" href="css/app.css?v=20261120a">
-<link rel="stylesheet" href="css/theme.css?v=20261120a">
+<script src="fonts/ocrb.js?v=20261211d"></script>
+<script src="fonts/opensans.js?v=20261211d"></script>
+<link rel="stylesheet" href="css/app.css?v=20261211d">
+<link rel="stylesheet" href="css/theme.css?v=20261211d">
 </head>
 <body class="bg-body-tertiary">
 <div class="container py-3 pb-lg-4 d-print-none">
@@ -145,7 +145,7 @@
                        where one is missing, sans-serif stands in, also in downloaded SVGs -->
                   <option value="Arial, sans-serif" selected>Arial</option>
                   <option value="'Microsoft JhengHei', '微軟正黑體', sans-serif">微軟正黑體</option>
-                  <option value="'HP Simplified Hans', sans-serif">HP Simplified Hans</option>
+                  <option value="'HP Simplified Hans', sans-serif" data-weight="300">HP Simplified Hans</option>
                   <!-- shipped with the site (fonts/*.js): look the same everywhere, also in SVGs -->
                   <option value="'Open Sans', sans-serif">Open Sans</option>
                   <!-- (OCR-B: the GS1 standard face for the digits of retail codes) -->
@@ -193,7 +193,7 @@
 
         <div class="d-flex align-items-center gap-2 mt-4 mb-3">
           <span class="small fw-semibold text-body-secondary me-auto">輸出尺寸<i class="tip bi bi-info-circle ms-1 text-primary" tabindex="0" role="img" aria-label="輸出尺寸說明" title="顯示實際輸出尺寸&#10;修改寬或高，會換算成線寬或條碼高度，並檢查是否符合規範"></i></span>
-          <select id="sizeUnit" class="form-select form-select-sm py-0 w-auto" aria-label="尺寸單位" title="px 為畫面像素，1 px = 1/96 英寸">
+          <select id="sizeUnit" class="form-select form-select-sm py-0 w-auto" aria-label="尺寸單位" title="px：PNG 照設定的像素輸出（1 px = 1/96 英寸）">
             <option value="mm" selected>mm</option>
             <option value="px">px</option>
           </select>
@@ -262,6 +262,7 @@
                   <li><h6 class="dropdown-header">下載第 <span id="dlOneNum"></span> 筆條碼</h6></li>
                   <li><button id="dlOneSvg" type="button" class="dropdown-item d-flex align-items-center gap-2"><i class="bi bi-filetype-svg"></i>SVG 向量圖</button></li>
                   <li><button id="dlOnePng" type="button" class="dropdown-item d-flex align-items-center gap-2"><i class="bi bi-filetype-png"></i>PNG 圖片<span id="dlOneDpi" class="ms-auto small text-body-secondary"></span></button></li>
+                  <li><button id="dlOnePdf" type="button" class="dropdown-item d-flex align-items-center gap-2"><i class="bi bi-filetype-pdf"></i>PDF 向量檔</button></li>
                 </ul>
               </div>
               <button id="copyPng" class="tip btn btn-sm btn-outline-secondary" title="複製圖片" aria-label="複製圖片"><i class="bi bi-clipboard"></i></button>
@@ -309,6 +310,7 @@
               <option value="300" selected>印表機</option>
               <option value="600">高品質</option>
             </select>
+            <button id="dlPdf" class="dl-col btn btn-outline-primary text-nowrap"><i class="bi bi-download me-1"></i><span class="lbl">PDF</span></button>
           </div>
           </div>
         </div>
@@ -324,6 +326,7 @@
               <button type="button" class="dpi-btn btn btn-outline-primary dropdown-toggle text-nowrap" data-bs-toggle="dropdown" aria-expanded="false" aria-label="PNG 解析度"><span class="dpi-label">300 DPI</span></button>
               <ul class="dpi-menu dropdown-menu dropdown-menu-end"></ul>
             </div>
+            <button id="selPdf" type="button" class="btn btn-outline-primary text-nowrap" disabled><i class="bi bi-download me-1"></i>PDF</button>
             <button id="selPrint" type="button" class="btn btn-outline-secondary text-nowrap" aria-label="列印標籤" disabled><i class="bi bi-printer me-sm-1"></i><span class="d-none d-sm-inline">列印</span></button>
           </div>
         </div>
@@ -332,20 +335,20 @@
            the mascot making barcodes, then holding up the finished label, above the progress bar -->
       <div id="zipProgress" class="zip-overlay" role="status" aria-live="polite" hidden>
         <div class="zip-box">
-          <img id="zipPomLoading" class="bk-pom bk-px" data-pal="pom-loading" src="img/pom-loading.svg?v=20261120a" alt="" width="160" height="88">
-          <img id="zipPomDone" class="bk-pom bk-px" data-pal="pom-done" src="img/pom-done.svg?v=20261120a" alt="" width="160" height="88" hidden>
+          <img id="zipPomLoading" class="bk-pom bk-px" data-pal="pom-loading" src="img/pom-loading.svg?v=20261211d" alt="" width="160" height="88">
+          <img id="zipPomDone" class="bk-pom bk-px" data-pal="pom-done" src="img/pom-done.svg?v=20261211d" alt="" width="160" height="88" hidden>
           <div class="d-flex justify-content-between small text-body-secondary mt-3 mb-1"><span id="zipLabel">打包中</span><span id="zipCount"></span></div>
           <div class="progress" role="progressbar" aria-label="打包進度"><div id="zipBar" class="progress-bar"></div></div>
         </div>
       </div>
       </div>
       <!-- Mascot strip outside the output card: works at the computer → sticks the label on a box → naps (decorative) -->
-      <img class="bk-strip d-none d-lg-block w-100 h-auto flex-shrink-0" data-pal="pom-pixel" data-holiday src="img/pom-pixel.svg?v=20261120a" alt="" width="1344" height="72">
+      <img class="bk-strip d-none d-lg-block w-100 h-auto flex-shrink-0" data-pal="pom-pixel" data-holiday src="img/pom-pixel.svg?v=20261211d" alt="" width="1344" height="72">
       </div>
     </div>
     <!-- Phones/tablets: the mascot strip goes at the very bottom of the page instead -->
     <div class="col-12 order-3 d-lg-none">
-      <img class="bk-strip d-block w-100 h-auto" data-pal="pom-pixel" data-holiday src="img/pom-pixel.svg?v=20261120a" alt="" width="1344" height="72">
+      <img class="bk-strip d-block w-100 h-auto" data-pal="pom-pixel" data-holiday src="img/pom-pixel.svg?v=20261211d" alt="" width="1344" height="72">
     </div>
   </div>
 </div>
@@ -445,12 +448,12 @@
 <div id="srStatus" class="visually-hidden" role="status" aria-live="polite"></div>
 <script src="vendor/bootstrap/bootstrap.bundle.min.js"></script>
 
-<script src="js/core.js?v=20261120a"></script>
-<script src="js/formats.js?v=20261120a"></script>
-<script src="js/preview.js?v=20261120a"></script>
-<script src="js/export.js?v=20261120a"></script>
-<script src="js/print.js?v=20261120a"></script>
-<script src="js/storage.js?v=20261120a"></script>
-<script src="js/main.js?v=20261120a"></script>
+<script src="js/core.js?v=20261211d"></script>
+<script src="js/formats.js?v=20261211d"></script>
+<script src="js/preview.js?v=20261211d"></script>
+<script src="js/export.js?v=20261211d"></script>
+<script src="js/print.js?v=20261211d"></script>
+<script src="js/storage.js?v=20261211d"></script>
+<script src="js/main.js?v=20261211d"></script>
 </body>
 </html>

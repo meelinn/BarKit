@@ -10,3 +10,7 @@ opensans.js — Open Sans Regular (https://github.com/googlefonts/opensans), onl
 as base64 WOFF2 (about 12 KB). License: SIL Open Font License 1.1 (OFL-OpenSans.txt), which allows
 embedding and redistribution. Embedded the same way as OCR-B, so it shows the same on every device
 and travels inside exported SVG files.
+
+pdf-fonts.js — the same two faces as TrueType (printable ASCII only), for PDF export: jsPDF can
+only embed TTF. Converted from ocrb10.otf and the WOFF2 above (fonteditor-core); same licenses.
+Loaded only when a PDF is made.

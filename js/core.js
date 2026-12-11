@@ -18,6 +18,9 @@ document.head.appendChild(Object.assign(document.createElement('style'),
 // The embedded face the chosen font uses, if any
 const embeddedFace = () =>
   Object.entries(EMBEDDED_FONTS).find(([family]) => $('font').value.includes(family))?.[1] || '';
+// Weight the chosen font is drawn at (an <option data-weight>, e.g. 300 for the heavy-looking HP
+// Simplified Hans): '' = normal. Only shows where the device has that weight installed
+const fontWeight = () => $('font').selectedOptions[0]?.dataset.weight || '';
 // Content inputs (both modes) and display options (「恢復預設」 resets these)
 const CONTENT_IDS = ['value', 'bPrefix', 'bSuffix', 'bStart', 'bEnd', 'bStep'];
 const DISPLAY_FIELDS = ['barWidth', 'height', 'font', 'fontSize', 'fontAuto', 'textGap', 'marginY', 'marginX', 'marginAuto', 'sizeLock',
